@@ -425,6 +425,7 @@ function closeTop() {
   else {
     $(top.id).classList.remove('show'); if (top.id === 'page-detail') S.detail = null;
     if (top.id === 'page-signal' && typeof sigCancel === 'function') sigCancel();   // salir detiene la prueba
+    if (top.id === 'page-super' && typeof supStopPolling === 'function') supStopPolling();   // la súper lista sigue sola
   }
   return true;
 }

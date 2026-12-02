@@ -26,16 +26,23 @@ import javax.net.ssl.SSLException
  */
 object SignalProbe {
     private const val UA = "VLC/3.0.0"
-    private const val TS_WINDOW_MS = 6_000L      // cuánto video TS se escucha
-    private const val HARD_LIMIT_MS = 14_000L    // tope por opción, pase lo que pase
-    private const val HLS_SEGMENTS = 3
+    /** Cuánto se escucha cada opción: TS = segundos de video; HLS = segmentos; tope total pase lo que pase. */
+    private class Limits(val tsWindowMs: Long, val hardLimitMs: Long, val hlsSegments: Int)
+    private val FULL = Limits(tsWindowMs = 6_000, hardLimitMs = 14_000, hlsSegments = 3)
+    /** Súper lista: miles de canales, así que una prueba más corta (≈3 s). */
+    private val QUICK = Limits(tsWindowMs = 2_500, hardLimitMs = 8_000, hlsSegments = 1)
     private const val MAX_SEGMENT_BYTES = 20L * 1024 * 1024
     private const val MAX_PLAYLIST_BYTES = 2 * 1024 * 1024
 
     private class Cancelled : Exception()
     private class Opened(val conn: HttpURLConnection, val url: URL, val code: Int)
 
-    fun probe(url: String, cancelled: () -> Boolean): JSONObject {
+    fun probe(url: String, cancelled: () -> Boolean): JSONObject = measure(url, FULL, cancelled)
+
+    /** Versión corta para la súper lista: mismas medidas, menos tiempo por canal. */
+    fun probeQuick(url: String, cancelled: () -> Boolean): JSONObject = measure(url, QUICK, cancelled)
+
+    private fun measure(url: String, lim: Limits, cancelled: () -> Boolean): JSONObject {
         val r = JSONObject()
         val t0 = System.nanoTime()
         var conn: HttpURLConnection? = null
@@ -58,10 +65,10 @@ object SignalProbe {
             if (isHls) {
                 val text = readText(input)
                 conn.disconnect(); conn = null
-                probeHls(r, o.url, text, t0, cancelled)
+                probeHls(r, o.url, text, t0, lim, cancelled)
             } else {
                 r.put("startMs", (firstByteNs - t0) / 1_000_000)
-                probeTs(r, input, t0, firstByteNs, cancelled)
+                probeTs(r, input, t0, firstByteNs, lim, cancelled)
             }
         } catch (e: Cancelled) {
             r.put("cancelled", true)
@@ -76,7 +83,7 @@ object SignalProbe {
 
     // ═══ TS: escuchar el canal unos segundos y contar el video con su propio reloj ═══
 
-    private fun probeTs(r: JSONObject, input: InputStream, t0: Long, firstByteNs: Long, cancelled: () -> Boolean) {
+    private fun probeTs(r: JSONObject, input: InputStream, t0: Long, firstByteNs: Long, lim: Limits, cancelled: () -> Boolean) {
         r.put("kind", "TS")
         val parser = TsClock()
         val buf = ByteArray(64 * 1024)
@@ -88,8 +95,8 @@ object SignalProbe {
         while (true) {
             if (cancelled()) throw Cancelled()
             val now = System.nanoTime()
-            if (now - firstByteNs >= TS_WINDOW_MS * 1_000_000) break
-            if (now - t0 >= HARD_LIMIT_MS * 1_000_000) break
+            if (now - firstByteNs >= lim.tsWindowMs * 1_000_000) break
+            if (now - t0 >= lim.hardLimitMs * 1_000_000) break
             val n = try { input.read(buf) } catch (e: SocketTimeoutException) {
                 // Más de 5 s sin recibir nada: corte seguro.
                 val gap = (System.nanoTime() - lastDataNs) / 1_000_000
@@ -120,7 +127,7 @@ object SignalProbe {
             r.put("ratio", round2(mediaSec / wallSec.coerceAtLeast(0.5)))
             r.put("kbps", (bytes * 8 / mediaSec / 1000).toLong())
         }
-        val ok = if (mediaSec > 0.3) mediaSec >= 1.0 else bytes >= 300_000
+        val ok = if (mediaSec > 0.3) mediaSec >= 1.0 else bytes >= lim.tsWindowMs * 50
         r.put("ok", ok)
         if (!ok) r.put("error", if (ended) "El canal se cortó enseguida" else "Llegó muy poco video")
     }
@@ -168,7 +175,7 @@ object SignalProbe {
 
     // ═══ HLS: bajar los últimos segmentos y comparar lo que duran con lo que tardan ═══
 
-    private fun probeHls(r: JSONObject, playlistUrl: URL, firstText: String, t0: Long, cancelled: () -> Boolean) {
+    private fun probeHls(r: JSONObject, playlistUrl: URL, firstText: String, t0: Long, lim: Limits, cancelled: () -> Boolean) {
         r.put("kind", "HLS")
         var mediaUrl = playlistUrl
         var text = firstText
@@ -186,7 +193,7 @@ object SignalProbe {
         val segs = parseSegments(mediaUrl, text)
         if (segs.isEmpty()) { fail(r, "Lista HLS vacía", t0); return }
         val live = !text.contains("#EXT-X-ENDLIST")
-        val pick = if (live) segs.takeLast(HLS_SEGMENTS) else segs.take(HLS_SEGMENTS)
+        val pick = if (live) segs.takeLast(lim.hlsSegments) else segs.take(lim.hlsSegments)
 
         var sumDur = 0.0
         var sumDl = 0.0
@@ -199,7 +206,7 @@ object SignalProbe {
         val buf = ByteArray(64 * 1024)
         for (seg in pick) {
             if (cancelled()) throw Cancelled()
-            if (done > 0 && ms(t0) > HARD_LIMIT_MS) break
+            if (done > 0 && ms(t0) > lim.hardLimitMs) break
             val s0 = System.nanoTime()
             try {
                 val o = open(seg.url.toString())

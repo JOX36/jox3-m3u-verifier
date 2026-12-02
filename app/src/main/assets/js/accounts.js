@@ -55,6 +55,7 @@ function renderAccounts(el = $('accounts-body')) {
         <span class="end" style="color:var(--${accLevel(a) === 'muted' ? 'muted' : accLevel(a)})">${bulk.current === a.id ? '<span class="spinner" style="width:16px;height:16px;border-width:2px"></span>' : esc(accDaysLabel(a, true))}</span>
       </button>`).join('');
   }
+  if (S.accounts.length > 1) html += `<button class="add-card" onclick="openSuper()"><span class="ic">${icon('layers')}</span><span><b>Armar súper lista</b><small>${supSummaryLine()}</small></span></button>`;
   html += `<button class="add-card" onclick="openAddAccount()"><span class="ic">${icon('paste')}</span><span><b>Agregar cuenta</b><small id="clip-hint">${window.IS_TV ? 'Envíala desde tu celular con un código QR' : 'Pega un enlace M3U o ingresa los datos'}</small></span></button>`;
   el.innerHTML = html;
   checkClipboardHint();
