@@ -165,4 +165,17 @@ class SignalProbeTest {
         assertFalse(r.getBoolean("ok"))
         assertEquals("Conexión rechazada", r.getString("error"))
     }
+
+    @Test
+    fun pruebaRapida_esMasCortaYMideIgual() {
+        val t0 = System.currentTimeMillis()
+        val r = SignalProbe.probeQuick("http://127.0.0.1:$port/live/slow.ts") { false }
+        val took = System.currentTimeMillis() - t0
+        assertTrue(r.toString(), r.getBoolean("ok"))
+        assertTrue("tardó $took ms", took < 4500)
+        assertTrue(r.toString(), r.getDouble("ratio") in 0.3..0.8)
+        val h = SignalProbe.probeQuick("http://127.0.0.1:$port/hls/master.m3u8") { false }
+        assertTrue(h.toString(), h.getBoolean("ok"))
+        assertEquals(1, h.getInt("segments"))
+    }
 }

@@ -106,6 +106,7 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(NativeApp(), "NativeApp")
         webView.addJavascriptInterface(NativeEpg(), "NativeEpg")
         webView.addJavascriptInterface(NativeSignal(), "NativeSignal")
+        webView.addJavascriptInterface(NativeSuper(), "NativeSuper")
 
         // Atrás: primero cierra modales/paneles del HTML, luego vuelve a la
         // pestaña principal y solo entonces sale de la app.
@@ -262,6 +263,32 @@ class MainActivity : AppCompatActivity() {
         fun isMetered(): Boolean = try {
             (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
         } catch (e: Exception) { false }
+    }
+
+    /** Súper lista (ver SuperScan.kt): la interfaz arma el plan y consulta el avance. */
+    inner class NativeSuper {
+        /** Empieza (o continúa, si es el mismo plan) la prueba en segundo plano. "" = ok, "busy" = ya hay una corriendo. */
+        @JavascriptInterface
+        fun start(planJson: String): String = try {
+            val r = SuperScan.prepare(this@MainActivity, planJson)
+            if (r.isEmpty()) SuperScanService.start(this@MainActivity)
+            r
+        } catch (e: Exception) { "error: ${e.message}" }
+
+        @JavascriptInterface
+        fun stop() { SuperScan.stopRequested = true }
+
+        @JavascriptInterface
+        fun status(): String = SuperScan.status()
+
+        @JavascriptInterface
+        fun results(from: Int): String = SuperScan.results(from)
+
+        @JavascriptInterface
+        fun saved(id: String): String = SuperScan.saved(this@MainActivity, id)
+
+        @JavascriptInterface
+        fun discard() = SuperScan.discard(this@MainActivity)
     }
 
     inner class NativePlayer {

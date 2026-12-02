@@ -7,6 +7,10 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- Avisos de vencimiento de cuentas. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Súper lista: seguir probando canales con la pantalla apagada -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
 
     <!-- TV box / Android TV: sin pantalla táctil obligatoria y visible en el menú de la TV. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
@@ -51,6 +55,11 @@
         <meta-data
             android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
             android:value="com.jox3.m3uverifier.player.CastOptionsProvider"/>
+
+        <service
+            android:name=".SuperScanService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
