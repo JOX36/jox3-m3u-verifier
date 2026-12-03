@@ -432,6 +432,9 @@ class MainActivity : AppCompatActivity() {
         fun saveTextFile(content: String, fileName: String) {
             runOnUiThread {
                 pendingFileContent = content
+                // También en un archivo temporal: si Android cierra la app mientras se elige dónde
+                // guardar (pasa con listas grandes), al volver se escribe igual y no queda vacío
+                runCatching { java.io.File(cacheDir, "pendiente.m3u").writeText(content) }
                 try {
                     createDocument.launch(fileName)
                 } catch (e: Exception) {
@@ -443,9 +446,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun writePendingFile(uri: Uri?) {
-        val content = pendingFileContent
+        val temp = java.io.File(cacheDir, "pendiente.m3u")
+        val content = pendingFileContent ?: runCatching { temp.takeIf { it.exists() }?.readText() }.getOrNull()
         pendingFileContent = null
-        if (uri == null || content == null) return
+        if (uri == null) { temp.delete(); return }
+        if (content.isNullOrEmpty()) { notifyJs("❌ No se pudo guardar: la lista se perdió, vuelve a tocar Guardar", "err"); return }
+        temp.delete()
         try {
             contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
             notifyJs("📥 Lista guardada", "ok")
